@@ -1,0 +1,399 @@
+services:
+  registry:
+    build: ./registry
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks:
+      - soa-net
+
+  inventory-service:
+    build: ./services/inventory-py
+    environment:
+      - SERVICE_NAME=inventory-service
+      - PROVIDER_ID=inventory-service
+      - SERVICE_PRIORITY=1
+      - SERVICE_PORT=5001
+      - SERVICE_HOST=inventory-service
+      - SERVICE_DESCRIPTION=Quan ly ton kho san pham - Chinh (SQLite WAL)
+      - DB_PATH=/data/inventory.db
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    volumes:
+      - inventory-data:/data
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  inventory-service-backup:
+    build: ./services/inventory-py
+    environment:
+      - SERVICE_NAME=inventory-service
+      - PROVIDER_ID=inventory-service-backup
+      - SERVICE_PRIORITY=2
+      - SERVICE_PORT=5011
+      - SERVICE_HOST=inventory-service-backup
+      - SERVICE_DESCRIPTION=Quan ly ton kho san pham - Du phong (SQLite WAL dung chung)
+      - DB_PATH=/data/inventory.db
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    volumes:
+      - inventory-data:/data
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  inventory-service-scale-1:
+    build: ./services/inventory-py
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=inventory-service
+      - PROVIDER_ID=inventory-service-scale-1
+      - SERVICE_PRIORITY=3
+      - SERVICE_PORT=5021
+      - SERVICE_HOST=inventory-service-scale-1
+      - SERVICE_DESCRIPTION=Quan ly ton kho san pham - Scale-out #1 (Black Friday)
+      - DB_PATH=/data/inventory.db
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    volumes:
+      - inventory-data:/data
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  inventory-service-scale-2:
+    build: ./services/inventory-py
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=inventory-service
+      - PROVIDER_ID=inventory-service-scale-2
+      - SERVICE_PRIORITY=4
+      - SERVICE_PORT=5031
+      - SERVICE_HOST=inventory-service-scale-2
+      - SERVICE_DESCRIPTION=Quan ly ton kho san pham - Scale-out #2 (Black Friday)
+      - DB_PATH=/data/inventory.db
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    volumes:
+      - inventory-data:/data
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  pricing-legacy:
+    build: ./services/pricing-legacy
+    environment:
+      - SERVICE_NAME=pricing-service
+      - PROVIDER_ID=pricing-legacy-xml
+      - SERVICE_PRIORITY=1
+      - SERVICE_PORT=5002
+      - SERVICE_HOST=pricing-legacy
+      - SERVICE_FEE=15000
+      - VAT_RATE=0.10
+      - SLA_MS=120
+      - SERVICE_TIER=legacy
+      - SERVICE_DESCRIPTION=Legacy Pricing & VAT Service - Chinh (SOAP/XML, phi 15.000d, VAT 10%)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=3
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  pricing-legacy-backup:
+    build: ./services/pricing-legacy
+    environment:
+      - SERVICE_NAME=pricing-service
+      - PROVIDER_ID=pricing-legacy-xml-backup
+      - SERVICE_PRIORITY=2
+      - SERVICE_PORT=5012
+      - SERVICE_HOST=pricing-legacy-backup
+      - SERVICE_FEE=20000
+      - VAT_RATE=0.10
+      - SLA_MS=150
+      - SERVICE_TIER=legacy-backup
+      - SERVICE_DESCRIPTION=Legacy Pricing & VAT Service - Du phong (SOAP/XML, phi 20.000d, VAT 10%)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=3
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  pricing-legacy-scale-1:
+    build: ./services/pricing-legacy
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=pricing-service
+      - PROVIDER_ID=pricing-legacy-xml-scale-1
+      - SERVICE_PRIORITY=2
+      - SERVICE_PORT=5032
+      - SERVICE_HOST=pricing-legacy-scale-1
+      - SERVICE_FEE=15000
+      - VAT_RATE=0.10
+      - SLA_MS=120
+      - SERVICE_TIER=legacy-scale
+      - SERVICE_DESCRIPTION=Legacy Pricing & VAT Service - Scale-out #1 (SOAP/XML, phi 15.000d, VAT 10%)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=3
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  pricing-modern-json:
+    build: ./services/pricing-json
+    environment:
+      - SERVICE_NAME=pricing-service
+      - PROVIDER_ID=pricing-modern-json
+      - SERVICE_PRIORITY=3
+      - SERVICE_PORT=5022
+      - SERVICE_HOST=pricing-modern-json
+      - SERVICE_FEE=5000
+      - VAT_RATE=0.08
+      - SLA_MS=45
+      - SERVICE_TIER=economy
+      - SERVICE_DESCRIPTION=Modern Pricing API - Tiet kiem (Python/JSON, phi 5.000d, VAT 8%)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=3
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  pricing-modern-json-scale-1:
+    build: ./services/pricing-json
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=pricing-service
+      - PROVIDER_ID=pricing-modern-json-scale-1
+      - SERVICE_PRIORITY=3
+      - SERVICE_PORT=5042
+      - SERVICE_HOST=pricing-modern-json-scale-1
+      - SERVICE_FEE=5000
+      - VAT_RATE=0.08
+      - SLA_MS=45
+      - SERVICE_TIER=economy-scale
+      - SERVICE_DESCRIPTION=Modern Pricing API - Scale-out #1 (Python/JSON, phi 5.000d, VAT 8%)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=3
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  order-service:
+    build: ./services/order-service
+    environment:
+      - SERVICE_NAME=order-service
+      - PROVIDER_ID=order-service
+      - SERVICE_PRIORITY=1
+      - SERVICE_PORT=5005
+      - SERVICE_HOST=order-service
+      - SERVICE_DESCRIPTION=Dich vu luu tru va cap nhat don hang nghiep vu (SQLite WAL)
+      - DB_PATH=/data/orders.db
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    volumes:
+      - order-data:/data
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  order-service-scale-1:
+    build: ./services/order-service
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=order-service
+      - PROVIDER_ID=order-service-scale-1
+      - SERVICE_PRIORITY=2
+      - SERVICE_PORT=5015
+      - SERVICE_HOST=order-service-scale-1
+      - SERVICE_DESCRIPTION=Dich vu don hang - Scale-out #1 (Black Friday, SQLite WAL)
+      - DB_PATH=/data/orders.db
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    volumes:
+      - order-data:/data
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  order-service-scale-2:
+    build: ./services/order-service
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=order-service
+      - PROVIDER_ID=order-service-scale-2
+      - SERVICE_PRIORITY=3
+      - SERVICE_PORT=5025
+      - SERVICE_HOST=order-service-scale-2
+      - SERVICE_DESCRIPTION=Dich vu don hang - Scale-out #2 (Black Friday, SQLite WAL)
+      - DB_PATH=/data/orders.db
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    volumes:
+      - order-data:/data
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  notification-service:
+    build: ./services/notification
+    environment:
+      - SERVICE_NAME=notification-service
+      - PROVIDER_ID=notification-service
+      - SERVICE_PRIORITY=1
+      - SERVICE_PORT=${NOTIFICATION_PORT:-5003}
+      - SERVICE_HOST=notification-service
+      - SERVICE_DESCRIPTION=Gui thong bao xac nhan don hang - Chinh
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  notification-service-backup:
+    build: ./services/notification
+    environment:
+      - SERVICE_NAME=notification-service
+      - PROVIDER_ID=notification-service-backup
+      - SERVICE_PRIORITY=2
+      - SERVICE_PORT=5004
+      - SERVICE_HOST=notification-service-backup
+      - SERVICE_DESCRIPTION=Gui thong bao xac nhan don hang - Du phong (port 5004)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=base
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  notification-service-scale-1:
+    build: ./services/notification
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=notification-service
+      - PROVIDER_ID=notification-service-scale-1
+      - SERVICE_PRIORITY=3
+      - SERVICE_PORT=5013
+      - SERVICE_HOST=notification-service-scale-1
+      - SERVICE_DESCRIPTION=Gui thong bao - Scale-out #1 (Black Friday)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  notification-service-scale-2:
+    build: ./services/notification
+    profiles:
+      - black-friday
+    environment:
+      - SERVICE_NAME=notification-service
+      - PROVIDER_ID=notification-service-scale-2
+      - SERVICE_PRIORITY=4
+      - SERVICE_PORT=5014
+      - SERVICE_HOST=notification-service-scale-2
+      - SERVICE_DESCRIPTION=Gui thong bao - Scale-out #2 (Black Friday)
+      - REGISTRY_URL=http://registry:4000
+      - MAX_RPS=4
+      - MAX_CONCURRENT=6
+      - SCALE_GROUP=black-friday-scale
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  esb:
+    build: ./esb
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - PORT=3000
+      - SERVICE_NAME=esb-gateway
+      - PROVIDER_ID=esb-gateway
+      - SERVICE_HOST=esb
+      - REGISTRY_URL=http://registry:4000
+    depends_on:
+      - registry
+    networks:
+      - soa-net
+
+  web-ui:
+    build: ./consumers/web-ui
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      - PORT=8090
+      - REGISTRY_URL=http://registry:4000
+      - ESB_URL=http://esb:3000
+    depends_on:
+      - esb
+      - registry
+    networks:
+      - soa-net
+
+  cli-client:
+    build: ./consumers/cli-client
+    profiles:
+      - tools
+    environment:
+      - REGISTRY_URL=http://registry:4000
+      - ESB_URL=http://esb:3000
+    networks:
+      - soa-net
+
+volumes:
+  inventory-data:
+  order-data:
+
+networks:
+  soa-net:
+    driver: bridge

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Order - Admin SOA Control Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/admin.js" defer></script>
+</head>
+<body class="admin-page">
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <div class="admin-sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="6" height="6" rx="1.5"></rect>
+            <rect x="16" y="3" width="6" height="6" rx="1.5"></rect>
+            <rect x="9" y="15" width="6" height="6" rx="1.5"></rect>
+            <path d="M5 9v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"></path>
+            <path d="M12 14v1"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <span class="topbar-title">Mini Order</span>
+            <span class="brand-badge brand-badge-admin">Admin</span>
+          </div>
+          <div class="brand-sub">SOA Control Studio</div>
+        </div>
+      </div>
+
+      <div class="admin-sidebar-group">
+        <div class="admin-sidebar-label">Điều khiển &amp; Giám sát</div>
+        <nav class="admin-nav" aria-label="Điều hướng quản trị">
+          <button type="button" class="admin-nav-item is-active" data-admin-view="overview">
+            <span class="admin-nav-main">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+              <span>Luồng SOA &amp; Kiểm thử</span>
+            </span>
+          </button>
+
+          <button type="button" class="admin-nav-item" data-admin-view="registry">
+            <span class="admin-nav-main">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+              <span>Service Registry</span>
+            </span>
+            <span class="nav-pill-count" id="navRegistryCount">0</span>
+          </button>
+
+          <button type="button" class="admin-nav-item" data-admin-view="blackfriday">
+            <span class="admin-nav-main">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              <span>Black Friday &amp; LB</span>
+            </span>
+            <span class="nav-live-badge" id="navBfLiveBadge"><span class="dot-live-red"></span>LIVE</span>
+          </button>
+
+          <button type="button" class="admin-nav-item" data-admin-view="history">
+            <span class="admin-nav-main">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+              <span>Lịch sử &amp; Saga</span>
+            </span>
+            <span class="nav-pill-count" id="navOrdersCount">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="admin-sidebar-section">
+        <div class="admin-sidebar-label">Hệ thống</div>
+        <div class="admin-sidebar-actions">
+          <button type="button" class="admin-side-btn" id="esbContractBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+            <span>Contract ESB</span>
+          </button>
+          <button type="button" class="admin-side-btn" id="resetBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+            <span>Đặt lại dữ liệu</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="admin-sidebar-footer">
+        <div class="admin-sidebar-label">Tài khoản</div>
+        <select id="topbarRoleSwitch" class="role-switch-select" aria-label="Chuyển vai trò">
+          <option value="admin" selected>Admin · SOA Studio</option>
+          <option value="user">Chuyển sang User</option>
+        </select>
+        <button type="button" class="topbar-btn btn-logout admin-logout-btn" id="logoutBtn">
+          <span>Đăng xuất</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="admin-topbar-heading">
+          <h1 class="admin-page-title" id="adminPageTitle">Luồng SOA &amp; Kiểm thử</h1>
+          <p class="admin-page-sub" id="adminPageSub">Gửi request qua ESB Gateway và quan sát Dynamic Binding theo thời gian thực</p>
+        </div>
+
+        <div class="admin-topbar-actions">
+          <button type="button" class="status-pill" id="registryPill" title="Mở danh bạ Service Registry">
+            <span class="dot dot-warn" id="registryDot"></span>
+            <span id="registryPillText" class="tabular">Đang kiểm tra dịch vụ...</span>
+          </button>
+
+          <button type="button" class="topbar-btn" id="refreshBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            <span>Làm mới</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="admin-content">
+        <!-- Màn hình 1: Luồng SOA & Kiểm thử -->
+        <div class="admin-view is-active" data-view-panel="overview">
+          <div class="admin-kpi-grid">
+            <button type="button" class="admin-kpi-card" data-admin-view="registry">
+              <span class="admin-kpi-label">Providers hoạt động</span>
+              <span class="admin-kpi-val tabular" id="kpiProvidersVal">0/0 UP</span>
+              <span class="admin-kpi-sub" id="kpiProvidersSub">Đang tải danh bạ Registry</span>
+            </button>
+
+            <button type="button" class="admin-kpi-card" data-admin-view="history">
+              <span class="admin-kpi-label">Tổng đơn hàng</span>
+              <span class="admin-kpi-val tabular" id="kpiOrdersVal">0</span>
+              <span class="admin-kpi-sub" id="kpiOrdersSub">Đồng bộ từ Order Service</span>
+            </button>
+
+            <button type="button" class="admin-kpi-card" data-admin-view="blackfriday">
+              <span class="admin-kpi-label">Load Balancer</span>
+              <span class="admin-kpi-val" id="kpiLbVal">Priority</span>
+              <span class="admin-kpi-sub" id="kpiLbSub">Chế độ cân bằng tải ESB</span>
+            </button>
+
+            <button type="button" class="admin-kpi-card" data-admin-view="blackfriday">
+              <span class="admin-kpi-label">Black Friday</span>
+              <span class="admin-kpi-val tabular" id="kpiBfVal">Đang tắt</span>
+              <span class="admin-kpi-sub" id="kpiBfSub">Sẵn sàng kiểm thử tải</span>
+            </button>
+          </div>
+
+          <section class="workspace-grid" id="workspaceSection">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h2 class="card-title">
+                    <span class="card-title-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+                    </span>
+                    <span>Console Kiểm thử ESB</span>
+                  </h2>
+                  <div class="muted">Đặt hàng hoặc báo giá qua Dynamic Binding</div>
+                </div>
+              </div>
+
+              <form id="orderForm" class="order-form">
+                <div class="field">
+                  <label for="productSelect">Sản phẩm</label>
+                  <select id="productSelect" required>
+                    <option value="">Đang tải sản phẩm...</option>
+                  </select>
+                </div>
+
+                <div class="product-preview" id="productPreviewBox">
+                  <span class="muted">Đang chờ dữ liệu sản phẩm...</span>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="quantityInput">Số lượng</label>
+                    <input id="quantityInput" type="number" min="1" value="2" required />
+                  </div>
+
+                  <div class="field">
+                    <label for="customerInput">Khách hàng</label>
+                    <input id="customerInput" type="text" value="Nguyễn Văn A" required />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="pricingPolicySelect">Tiêu chí chọn Pricing (Discovery)</label>
+                  <select id="pricingPolicySelect">
+                    <option value="priority">Mặc định (Ưu tiên #1 - SOAP/XML)</option>
+                    <option value="lowest_fee">Phí dịch vụ thấp nhất (Discovery theo tiêu chí)</option>
+                    <option value="xml_only">Chỉ dùng SOAP/XML</option>
+                  </select>
+                </div>
+
+                <div class="policy-hint" id="policyHint">
+                  ESB chọn provider ưu tiên #1 từ Registry và tự bind hợp đồng SOAP/XML.
+                </div>
+
+                <div class="order-actions">
+                  <button type="submit" class="primary" id="orderSubmitBtn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    <span>Đặt hàng</span>
+                  </button>
+                  <button type="button" id="quoteBtn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                    <span>Báo giá</span>
+                  </button>
+                </div>
+              </form>
+
+              <div id="resultBanner" class="result-banner">
+                <span id="resultBannerText"></span>
+                <button type="button" class="xs" id="bannerTransformBtn" style="display: none;">Xem Payload &amp; Binding</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h2 class="card-title">
+                    <span class="card-title-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                    </span>
+                    <span>Luồng xử lý SOA &amp; Liên kết động</span>
+                  </h2>
+                  <div class="muted" id="flowMeta">Tự động cập nhật mỗi 3 giây</div>
+                </div>
+                <div class="flow-header-right">
+                  <span class="badge badge-info" id="flowModeBadge">Sẵn sàng nhận request</span>
+                </div>
+              </div>
+
+              <div class="flow-pipeline-top">
+                <div class="flow-node">
+                  <div class="flow-node-kicker">Consumer</div>
+                  <div class="flow-node-title">Web UI</div>
+                  <div class="flow-node-sub">OpenAPI JSON</div>
+                </div>
+
+                <div class="flow-pipe-arrow" aria-hidden="true">
+                  <span>REST</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                </div>
+
+                <div class="flow-node flow-node-esb">
+                  <div class="flow-node-kicker">Orchestrator</div>
+                  <div class="flow-node-title">ESB (:3000)</div>
+                  <div class="flow-node-sub tabular" id="esbLbMeta">LB: Priority</div>
+                </div>
+
+                <div class="flow-pipe-arrow" aria-hidden="true">
+                  <span>Discover</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 8 3 12 7 16"></polyline><line x1="3" y1="12" x2="21" y2="12"></line><polyline points="17 8 21 12 17 16"></polyline></svg>
+                </div>
+
+                <div class="flow-node flow-node-registry">
+                  <div class="flow-node-kicker">Discovery</div>
+                  <div class="flow-node-title">Service Registry</div>
+                  <div class="flow-node-sub tabular" id="esbRegistryMeta">Registry :4000</div>
+                </div>
+              </div>
+
+              <div class="flow-services-grid" id="servicesFlowList"></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Màn hình 2: Service Registry -->
+        <div class="admin-view" data-view-panel="registry">
+          <section class="card" id="registrySection">
+            <div class="card-header">
+              <div class="card-title-group">
+                <h2 class="card-title">
+                  <span class="card-title-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                  </span>
+                  <span>Danh bạ đăng ký Provider (Service Registry)</span>
+                </h2>
+                <div class="muted tabular" id="registryDirMeta">Đang tải danh bạ từ Registry...</div>
+              </div>
+
+              <div class="registry-header-actions">
+                <button type="button" class="xs" id="viewRawRegistryBtn">Xem JSON gốc</button>
+              </div>
+            </div>
+
+            <div class="registry-filters" id="registryFilterBar"></div>
+
+            <div id="registryDirError" class="registry-err" style="display: none;"></div>
+            <div id="registryDirNotice" class="registry-notice" style="display: none;"></div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Provider</th>
+                    <th>Endpoint &amp; Chuẩn</th>
+                    <th>Trạng thái &amp; Tải</th>
+                    <th>Heartbeat</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="registryDirectoryBody">
+                  <tr><td colspan="5" class="muted">Đang tải danh bạ provider...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- Màn hình 3: Black Friday & Load Balancer -->
+        <div class="admin-view" data-view-panel="blackfriday">
+          <section class="card bf-card" id="blackFridaySection">
+            <div class="card-header">
+              <div class="card-title-group">
+                <h2 class="card-title">
+                  <span class="card-title-icon" style="color: #ea580c;" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                  </span>
+                  <span>Kịch bản Black Friday &amp; Load Balancer chia tải</span>
+                </h2>
+                <div class="muted" id="bfHeaderSub">Giả lập lưu lượng đột biến đi qua ESB để kiểm chứng quá tải (503) và chia tải ngang khi scale-out container</div>
+              </div>
+
+              <div class="bf-header-actions">
+                <button type="button" class="bf-btn" id="panelBlackFridayBtn">
+                  <span>Kích hoạt Black Friday</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="bf-controls">
+              <div class="field">
+                <label for="bfIntensitySelect">Cường độ lưu lượng</label>
+                <select id="bfIntensitySelect">
+                  <option value="medium">Vừa (8 req/s)</option>
+                  <option value="peak" selected>Cao điểm (11 req/s)</option>
+                  <option value="extreme">Siêu bão (15 req/s)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bfLbSelect">Thuật toán Load Balancer (ESB)</label>
+                <select id="bfLbSelect">
+                  <option value="priority">Priority (Ưu tiên #1 + Failover)</option>
+                  <option value="round_robin">Round Robin (Chia đều)</option>
+                  <option value="least_load">Least Load (Ít tải nhất)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bfPricingModeSelect">Pricing khi Black Friday</label>
+                <select id="bfPricingModeSelect">
+                  <option value="all" selected>Tất cả provider SOAP/XML</option>
+                  <option value="xml_only">Chỉ SOAP/XML</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="bf-body-always">
+              <div class="bf-kpi-grid">
+                <div class="bf-kpi">
+                  <div class="bf-kpi-label">Lưu lượng hiện tại</div>
+                  <div class="bf-kpi-val tabular" id="bfKpiRps">0.0 req/s</div>
+                  <div class="bf-kpi-sub tabular" id="bfKpiTotal">Phiên: 0 requests</div>
+                </div>
+                <div class="bf-kpi ok" id="bfKpiSuccessBox">
+                  <div class="bf-kpi-label">Tỉ lệ thành công</div>
+                  <div class="bf-kpi-val tabular" id="bfKpiSuccess">100%</div>
+                  <div class="bf-kpi-sub tabular" id="bfKpiSuccessSub">Cửa sổ 6s gần nhất</div>
+                </div>
+                <div class="bf-kpi" id="bfKpiOverloadBox">
+                  <div class="bf-kpi-label">Lỗi quá tải (HTTP 503)</div>
+                  <div class="bf-kpi-val tabular" id="bfKpiOverload">0</div>
+                  <div class="bf-kpi-sub tabular" id="bfKpiOverloadSub">Tổng phiên: 0</div>
+                </div>
+                <div class="bf-kpi">
+                  <div class="bf-kpi-label">Độ trễ trung bình</div>
+                  <div class="bf-kpi-val tabular" id="bfKpiLatency">0 ms</div>
+                  <div class="bf-kpi-sub tabular" id="bfKpiElapsed">Chưa chạy sự kiện</div>
+                </div>
+              </div>
+
+              <div class="bf-chart-card">
+                <div class="bf-chart-head">
+                  <span class="bf-chart-title">Diễn biến lưu lượng &amp; tỉ lệ thành công theo thời gian thực</span>
+                  <div class="bf-chart-legend">
+                    <span><span class="legend-dot" style="background: #2563eb;"></span>RPS (req/s)</span>
+                    <span><span class="legend-dot" style="background: #10b981;"></span>Thành công (%)</span>
+                    <span class="tabular" id="bfChartMeta">Chưa có mẫu dữ liệu</span>
+                  </div>
+                </div>
+                <div class="bf-chart-wrap" id="bfChartContainer"></div>
+              </div>
+
+              <div class="bf-guide" id="bfScaleGuide">
+                <div>Bấm <strong>Kích hoạt Black Friday</strong> để giả lập lưu lượng đặt hàng đột biến. Khi dịch vụ báo quá tải, bật thêm container bằng Docker Compose để ESB Load Balancer tự động chia tải.</div>
+              </div>
+
+              <div class="bf-services-grid" id="bfServicesGrid"></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Màn hình 4: Lịch sử & Saga/Outbox -->
+        <div class="admin-view" data-view-panel="history">
+          <section class="card" id="historySection">
+            <div class="card-header">
+              <div class="tabs" role="tablist">
+                <button type="button" class="tab-btn active" id="tabOrdersBtn" data-tab="orders">Đơn hàng (0)</button>
+                <button type="button" class="tab-btn" id="tabNotifBtn" data-tab="notifications">Thông báo (0)</button>
+                <button type="button" class="tab-btn" id="tabTxBtn" data-tab="transactions">Giao dịch &amp; Outbox (0)</button>
+              </div>
+              <span class="muted" id="historyMeta">Đồng bộ với cả Web UI và CLI</span>
+            </div>
+
+            <div id="ordersTabPanel" class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mã đơn</th>
+                    <th>Khách &amp; Sản phẩm</th>
+                    <th>Tổng tiền (gồm VAT &amp; phí)</th>
+                    <th>Thông báo</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersBody">
+                  <tr><td colspan="4" class="muted">Chưa có đơn hàng nào.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div id="notificationsTabPanel" style="display: none;">
+              <div id="notifStatusWarn" class="tab-warn" style="display: none;"></div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Đơn hàng</th>
+                      <th>Nội dung</th>
+                      <th>Provider / Port</th>
+                    </tr>
+                  </thead>
+                  <tbody id="notifBody">
+                    <tr><td colspan="3" class="muted">Chưa có thông báo nào.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="transactionsTabPanel" style="display: none;">
+              <div id="outboxSummaryBox" class="tab-warn" style="display: none;"></div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Transaction ID</th>
+                      <th>Đơn / Sản phẩm</th>
+                      <th>Trạng thái Saga</th>
+                      <th>Chi tiết xử lý / Bù trừ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="txBody">
+                    <tr><td colspan="4" class="muted">Chưa có giao dịch phân tán nào.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="contractDialog">
+    <div class="dialog-head">
+      <h3 id="contractTitle">Service Contract</h3>
+      <div class="dialog-actions">
+        <button type="button" class="xs" data-copy-target="contractContent">Sao chép</button>
+        <button type="button" class="xs" id="closeContractBtn">Đóng</button>
+      </div>
+    </div>
+    <pre id="contractContent"></pre>
+  </dialog>
+
+  <dialog id="wsdlDialog">
+    <div class="dialog-head">
+      <h3 id="wsdlTitle">WSDL 1.1 / XSD Specification</h3>
+      <div class="dialog-actions">
+        <button type="button" class="xs" data-copy-target="wsdlContent">Sao chép</button>
+        <button type="button" class="xs" id="closeWsdlBtn">Đóng</button>
+      </div>
+    </div>
+    <pre id="wsdlContent"></pre>
+  </dialog>
+
+  <dialog id="transformDialog">
+    <div class="dialog-head">
+      <h3 id="transformTitle">Dynamic Binding &amp; Chuyển đổi thông điệp tại ESB</h3>
+      <div class="dialog-actions">
+        <button type="button" class="xs" id="closeTransformBtn">Đóng</button>
+      </div>
+    </div>
+    <div class="transform-grid">
+      <div class="muted" id="txMetaInfo"></div>
+      <div>
+        <div class="transform-block-label" id="txReqLabel">1. ESB gửi đi</div>
+        <pre id="txReqXml"></pre>
+      </div>
+      <div>
+        <div class="transform-block-label" id="txResLabel">2. Provider trả về</div>
+        <pre id="txResXml"></pre>
+      </div>
+      <div>
+        <div class="transform-block-label">3. Dữ liệu chuẩn hóa tại ESB (JSON)</div>
+        <pre id="txJson"></pre>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="registryRawDialog">
+    <div class="dialog-head">
+      <h3>Dữ liệu gốc Service Registry (GET /registry/services)</h3>
+      <div class="dialog-actions">
+        <button type="button" class="xs" data-copy-target="registryRawContent">Sao chép</button>
+        <button type="button" class="xs" id="closeRegistryRawBtn">Đóng</button>
+      </div>
+    </div>
+    <pre id="registryRawContent"></pre>
+  </dialog>
+
+  <div class="toast-stack" id="toastContainer" aria-live="polite"></div>
+</body>
+</html>

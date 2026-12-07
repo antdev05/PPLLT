@@ -5,10 +5,91 @@ const path = require("node:path");
 const PORT = Number(process.env.PORT || 8090);
 const FALLBACK_ESB_URL = (process.env.ESB_URL || "http://esb:3000").replace(/\/+$/, "");
 const REGISTRY_URL = (process.env.REGISTRY_URL || "http://registry:4000").replace(/\/+$/, "");
-const INDEX_PATH = path.join(__dirname, "public", "index.html");
+const PUBLIC_DIR = path.join(__dirname, "public");
+const STATIC_ASSETS = new Map([
+  ["/styles.css", { file: "styles.css", contentType: "text/css; charset=utf-8" }],
+  ["/login.js", { file: "login.js", contentType: "application/javascript; charset=utf-8" }],
+  ["/user.js", { file: "user.js", contentType: "application/javascript; charset=utf-8" }],
+  ["/admin.js", { file: "admin.js", contentType: "application/javascript; charset=utf-8" }],
+]);
+
+const VALID_ROLES = new Set(["user", "admin"]);
+const DEFAULT_NAMES = {
+  user: "Nguyễn Văn A",
+  admin: "Quản trị viên",
+};
 
 let cachedEsbUrl = null;
 let cachedEsbAt = 0;
+
+function parseCookies(req) {
+  const header = req.headers.cookie;
+  const cookies = {};
+  if (!header) return cookies;
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      cookies[key] = val;
+    }
+  }
+  return cookies;
+}
+
+function sanitizeDisplayName(rawName, role) {
+  const fallback = DEFAULT_NAMES[role] || "Người dùng";
+  if (typeof rawName !== "string") return fallback;
+  const trimmed = rawName.trim().slice(0, 60);
+  return trimmed || fallback;
+}
+
+function getSession(req) {
+  const cookies = parseCookies(req);
+  const rawRole = cookies.soa_role || "";
+  const role = VALID_ROLES.has(rawRole) ? rawRole : null;
+  let decodedName = "";
+  if (cookies.soa_user) {
+    try {
+      decodedName = decodeURIComponent(cookies.soa_user);
+    } catch {
+      decodedName = "";
+    }
+  }
+  const name = role ? sanitizeDisplayName(decodedName, role) : "";
+  return { role, name };
+}
+
+function sendJson(res, status, payload, extraHeaders = {}) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function sendRedirect(res, location) {
+  res.writeHead(302, {
+    Location: location,
+    "Cache-Control": "no-store",
+  });
+  res.end();
+}
+
+function serveHtml(req, res, filename) {
+  const filePath = path.join(PUBLIC_DIR, filename);
+  try {
+    const content = fs.readFileSync(filePath, "utf8");
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(req.method === "HEAD" ? undefined : content);
+  } catch (err) {
+    sendJson(res, 404, { error: `HTML page not found: ${err.message}` });
+  }
+}
 
 async function resolveEsbUrl() {
   const now = Date.now();
@@ -101,6 +182,75 @@ async function handleWsdlProxy(req, res, providerId) {
   }
 }
 
+async function handleAuthLogin(req, res) {
+  let body = {};
+  try {
+    const buf = await readBody(req);
+    if (buf.length > 0) {
+      body = JSON.parse(buf.toString("utf8"));
+    }
+  } catch {
+    return sendJson(res, 400, { error: "Payload JSON khong hop le" });
+  }
+
+  const role = typeof body.role === "string" ? body.role.trim().toLowerCase() : "";
+  if (!VALID_ROLES.has(role)) {
+    return sendJson(res, 400, { error: "Vai tro khong hop le (chi chap nhan user hoac admin)" });
+  }
+
+  const existing = getSession(req);
+  const rawName =
+    typeof body.name === "string" && body.name.trim()
+      ? body.name
+      : role === "user" && existing.role === "user"
+        ? existing.name
+        : "";
+  const displayName = sanitizeDisplayName(rawName, role);
+  const redirect = role === "admin" ? "/admin" : "/user";
+
+  return sendJson(
+    res,
+    200,
+    { ok: true, role, name: displayName, redirect },
+    {
+      "Cache-Control": "no-store",
+      "Set-Cookie": [
+        `soa_role=${role}; Path=/; SameSite=Lax; Max-Age=86400`,
+        `soa_user=${encodeURIComponent(displayName)}; Path=/; SameSite=Lax; Max-Age=86400`,
+      ],
+    }
+  );
+}
+
+function handleAuthLogout(req, res) {
+  return sendJson(
+    res,
+    200,
+    { ok: true, redirect: "/login" },
+    {
+      "Cache-Control": "no-store",
+      "Set-Cookie": [
+        "soa_role=; Path=/; SameSite=Lax; Max-Age=0",
+        "soa_user=; Path=/; SameSite=Lax; Max-Age=0",
+      ],
+    }
+  );
+}
+
+function handleAuthMe(req, res) {
+  const session = getSession(req);
+  return sendJson(
+    res,
+    200,
+    {
+      authenticated: Boolean(session.role),
+      role: session.role,
+      name: session.name,
+    },
+    { "Cache-Control": "no-store" }
+  );
+}
+
 const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || "localhost"}`).pathname;
 
@@ -115,15 +265,66 @@ const server = http.createServer(async (req, res) => {
     const providerId = decodeURIComponent(pathname.slice("/wsdl/".length));
     return handleWsdlProxy(req, res, providerId);
   }
-  if ((req.method === "GET" || req.method === "HEAD") && (pathname === "/" || pathname === "/index.html")) {
-    const html = fs.readFileSync(INDEX_PATH, "utf8");
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(req.method === "HEAD" ? undefined : html);
-    return;
+
+  if (req.method === "POST" && pathname === "/auth/login") {
+    return handleAuthLogin(req, res);
+  }
+  if (req.method === "POST" && pathname === "/auth/logout") {
+    return handleAuthLogout(req, res);
+  }
+  if (req.method === "GET" && pathname === "/auth/me") {
+    return handleAuthMe(req, res);
   }
 
-  res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify({ error: "Not found" }));
+  if (req.method === "GET" || req.method === "HEAD") {
+    const session = getSession(req);
+
+    if (pathname === "/" || pathname === "/index.html") {
+      if (session.role === "admin") {
+        return sendRedirect(res, "/admin");
+      }
+      if (session.role === "user") {
+        return sendRedirect(res, "/user");
+      }
+      return serveHtml(req, res, "login.html");
+    }
+
+    if (pathname === "/login") {
+      return serveHtml(req, res, "login.html");
+    }
+
+    if (pathname === "/user") {
+      if (session.role !== "user") {
+        return sendRedirect(res, "/login?required=user");
+      }
+      return serveHtml(req, res, "user.html");
+    }
+
+    if (pathname === "/admin") {
+      if (session.role !== "admin") {
+        return sendRedirect(res, "/login?required=admin");
+      }
+      return serveHtml(req, res, "admin.html");
+    }
+
+    if (STATIC_ASSETS.has(pathname)) {
+      const asset = STATIC_ASSETS.get(pathname);
+      const filePath = path.join(PUBLIC_DIR, asset.file);
+      try {
+        const content = fs.readFileSync(filePath, "utf8");
+        res.writeHead(200, {
+          "Content-Type": asset.contentType,
+          "Cache-Control": "no-cache",
+        });
+        res.end(req.method === "HEAD" ? undefined : content);
+      } catch (err) {
+        sendJson(res, 404, { error: `Static asset not found: ${err.message}` });
+      }
+      return;
+    }
+  }
+
+  sendJson(res, 404, { error: "Not found" });
 });
 
 server.listen(PORT, "0.0.0.0", () => {

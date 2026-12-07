@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Order - Đăng nhập theo vai trò</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/login.js" defer></script>
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="card login-card">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="6" height="6" rx="1.5"></rect>
+            <rect x="16" y="3" width="6" height="6" rx="1.5"></rect>
+            <rect x="9" y="15" width="6" height="6" rx="1.5"></rect>
+            <path d="M5 9v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"></path>
+            <path d="M12 14v1"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="login-title">Mini Order System</h1>
+          <p class="muted login-sub">Chọn vai trò để vào thẳng giao diện tương ứng</p>
+        </div>
+      </div>
+
+      <div id="loginNotice" class="login-notice" style="display: none;"></div>
+
+      <form id="loginForm" class="login-form">
+        <div class="field">
+          <label for="displayNameInput">Tên hiển thị (không bắt buộc)</label>
+          <input
+            id="displayNameInput"
+            type="text"
+            maxlength="60"
+            placeholder="VD: Nguyễn Văn A (để trống dùng mặc định)"
+            autocomplete="name"
+          />
+        </div>
+
+        <div class="field">
+          <label for="roleSelect">Chọn vai trò để đăng nhập ngay</label>
+          <select id="roleSelect" required>
+            <option value="" selected>-- Chọn vai trò để vào luôn --</option>
+            <option value="user">Khách hàng (User) - Đặt hàng và theo dõi đơn</option>
+            <option value="admin">Quản trị viên (Admin) - SOA Studio và giám sát hệ thống</option>
+          </select>
+        </div>
+
+        <button type="submit" class="primary login-submit-btn" id="loginSubmitBtn">
+          <span>Vào hệ thống</span>
+        </button>
+      </form>
+
+      <div class="login-role-grid">
+        <div class="login-role-item">
+          <div class="login-role-title">Khách hàng (User)</div>
+          <div class="muted">Xem sản phẩm, tính báo giá nhanh, đặt hàng và theo dõi trạng thái đơn hàng.</div>
+        </div>
+        <div class="login-role-item">
+          <div class="login-role-title">Quản trị viên (Admin)</div>
+          <div class="muted">Giám sát ESB Dynamic Binding, Service Registry, Black Friday, Load Balancer và Saga/Outbox.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

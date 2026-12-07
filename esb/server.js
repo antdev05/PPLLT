@@ -15,15 +15,6 @@ const PROVIDER_ID = process.env.PROVIDER_ID || "esb-gateway";
 const REGISTRY_URL = (process.env.REGISTRY_URL || "http://registry:4000").replace(/\/+$/, "");
 const SELF_URL = `http://${SERVICE_HOST}:${PORT}`;
 
-const completedOrdersByTx = new Map();
-const sagaLedger = [];
-const compensationRetryQueue = [];
-const notificationOutbox = [];
-
-const MAX_SAGA_LEDGER = 200;
-const MAX_COMPLETED_TX = 500;
-const MAX_NOTIFICATION_OUTBOX = 100;
-
 const CORE_SERVICES = [
   "inventory-service",
   "pricing-service",
@@ -33,7 +24,7 @@ const CORE_SERVICES = [
 
 const SCALE_CONTAINERS_BY_SERVICE = {
   "inventory-service": ["inventory-service-scale-1", "inventory-service-scale-2"],
-  "pricing-service": ["pricing-legacy-scale-1", "pricing-modern-json-scale-1"],
+  "pricing-service": ["pricing-legacy-scale-1", "pricing-legacy-scale-2"],
   "order-service": ["order-service-scale-1", "order-service-scale-2"],
   "notification-service": ["notification-service-scale-1", "notification-service-scale-2"],
 };
@@ -121,7 +112,7 @@ const ESB_CONTRACT = {
                   quantity: { type: "integer", minimum: 1 },
                   pricingPolicy: {
                     type: "string",
-                    enum: ["priority", "all", "lowest_fee", "lowest_vat", "json_only", "xml_only"],
+                    enum: ["priority", "all", "lowest_fee", "xml_only"],
                   },
                   maxFee: { type: "number" },
                 },
@@ -276,6 +267,17 @@ const ESB_CONTRACT = {
         },
       },
     },
+    "/bus/invoke": {
+      post: {
+        operationId: "busInvoke",
+        summary: "Bus trung gian thuc thi Dynamic Binding, Transformation va Failover cho dich vu noi bo",
+        responses: {
+          "200": {
+            description: "Ket qua goi dich vu da duoc chuan hoa",
+          },
+        },
+      },
+    },
   },
 };
 
@@ -354,23 +356,6 @@ function resetAllProviderSessionStats() {
   }
 }
 
-function pushSagaLedger(entry) {
-  sagaLedger.unshift(entry);
-  if (sagaLedger.length > MAX_SAGA_LEDGER) {
-    sagaLedger.length = MAX_SAGA_LEDGER;
-  }
-}
-
-function setCompletedOrder(txId, value) {
-  if (!completedOrdersByTx.has(txId) && completedOrdersByTx.size >= MAX_COMPLETED_TX) {
-    const oldestKey = completedOrdersByTx.keys().next().value;
-    if (oldestKey !== undefined) {
-      completedOrdersByTx.delete(oldestKey);
-    }
-  }
-  completedOrdersByTx.set(txId, value);
-}
-
 function applyLbOrdering(list, poolKey, strategy) {
   if (list.length <= 1 || strategy === "priority") {
     return [...list];
@@ -438,12 +423,6 @@ function buildPricingCriteria(policy = "priority", maxFee = null) {
   switch (String(policy || "priority").toLowerCase()) {
     case "lowest_fee":
       criteria = { sortBy: "serviceFee", order: "asc" };
-      break;
-    case "lowest_vat":
-      criteria = { sortBy: "vatRate", order: "asc" };
-      break;
-    case "json_only":
-      criteria = { format: "JSON", sortBy: "serviceFee", order: "asc" };
       break;
     case "xml_only":
       criteria = { format: "XML", sortBy: "priority", order: "asc" };
@@ -590,12 +569,12 @@ function extractErrorMessage(rawText, isXml) {
   }
 }
 
-async function invokeOperation(candidate, operationId, payload = null, pathParams = {}) {
+async function invokeOperation(candidate, operationId, payload = null, pathParams = {}, extraOptions = {}) {
   const binding = resolveOperationBinding(candidate.contract, operationId);
   const resolvedPath = interpolatePath(binding.path, pathParams);
   const targetUrl = `${candidate.url}${resolvedPath}`;
 
-  const headers = {};
+  const headers = { ...(extraOptions.headers || {}) };
   let body;
   let rawRequest = null;
 
@@ -624,15 +603,26 @@ async function invokeOperation(candidate, operationId, payload = null, pathParam
     method: binding.method,
     headers,
     body,
-    signal: AbortSignal.timeout(4000),
+    signal: AbortSignal.timeout(extraOptions.timeoutMs || 4000),
   });
   const rawResponse = await res.text();
 
   if (!res.ok) {
+    let parsedBody = null;
+    if (!resIsXml && rawResponse) {
+      try {
+        parsedBody = JSON.parse(rawResponse);
+      } catch {
+        parsedBody = null;
+      }
+    }
     const msg = extractErrorMessage(rawResponse, resIsXml);
     const err = new Error(`${candidate.providerId || candidate.name} HTTP ${res.status}: ${msg}`);
     err.statusCode = res.status;
-    if (res.status >= 400 && res.status < 500) {
+    err.responseBody = parsedBody;
+    err.workflowHandled = res.headers.get("x-order-workflow-handled") === "true";
+    err.providerOverloaded = res.headers.get("x-provider-overloaded") === "true";
+    if ((res.status >= 400 && res.status < 500) || err.workflowHandled) {
       err.noFailover = true;
     }
     if (res.status === 503) {
@@ -711,7 +701,10 @@ async function executeOperationWithFailover(serviceName, operationId, payload = 
     pruneOldTimestamps(st.recentCalls, 5000, t0);
 
     try {
-      const invocation = await invokeOperation(candidate, operationId, payload, pathParams);
+      const invocation = await invokeOperation(candidate, operationId, payload, pathParams, {
+        headers: options.headers,
+        timeoutMs: options.timeoutMs,
+      });
       const elapsed = Date.now() - t0;
       st.successCount += 1;
       st.sessionHandled += 1;
@@ -724,6 +717,11 @@ async function executeOperationWithFailover(serviceName, operationId, payload = 
       };
     } catch (err) {
       if (err && err.noFailover) {
+        if (err.workflowHandled) {
+          const elapsed = Date.now() - t0;
+          st.sessionHandled += 1;
+          st.avgLatencyMs = st.avgLatencyMs > 0 ? 0.7 * st.avgLatencyMs + 0.3 * elapsed : elapsed;
+        }
         err.service = candidate;
         err.durationMs = Date.now() - t0;
         throw err;
@@ -762,114 +760,6 @@ async function executeOperationWithFailover(serviceName, operationId, payload = 
   throw finalErr;
 }
 
-async function compensateInventory(transactionId, productId, quantity, maxAttempts = 3) {
-  let lastError = null;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const exec = await executeOperationWithFailover(
-        "inventory-service",
-        "restockInventory",
-        { productId, quantity, transactionId }
-      );
-      return {
-        ok: true,
-        attempts: attempt,
-        providerId: exec.service.providerId || exec.service.name,
-        result: exec.data,
-      };
-    } catch (err) {
-      lastError = err;
-      if (attempt < maxAttempts) {
-        await sleep(attempt * 150);
-      }
-    }
-  }
-  return {
-    ok: false,
-    attempts: maxAttempts,
-    error: lastError ? lastError.message : "Restock failed",
-  };
-}
-
-async function processCompensationQueue() {
-  for (let i = compensationRetryQueue.length - 1; i >= 0; i--) {
-    const job = compensationRetryQueue[i];
-    job.attempts += 1;
-    job.lastAttemptAt = new Date().toISOString();
-    try {
-      const exec = await executeOperationWithFailover(
-        "inventory-service",
-        "restockInventory",
-        {
-          productId: job.productId,
-          quantity: job.quantity,
-          transactionId: job.transactionId,
-        }
-      );
-      compensationRetryQueue.splice(i, 1);
-      const ledgerEntry = sagaLedger.find((t) => t.transactionId === job.transactionId);
-      if (ledgerEntry) {
-        ledgerEntry.status = "COMPENSATED_ASYNC";
-        ledgerEntry.compensatedAt = new Date().toISOString();
-        ledgerEntry.compensationDetail = `Async restock succeeded via ${exec.service.providerId}`;
-      }
-      console.log(
-        `[esb] Async compensation succeeded for ${job.transactionId} via ${exec.service.providerId}`
-      );
-    } catch (err) {
-      job.lastError = err.message;
-    }
-  }
-}
-
-async function processNotificationOutbox() {
-  let processed = 0;
-  for (let i = notificationOutbox.length - 1; i >= 0; i--) {
-    if (processed >= 8) break;
-    processed += 1;
-    const job = notificationOutbox[i];
-    job.attempts += 1;
-    job.lastAttemptAt = new Date().toISOString();
-    try {
-      const ntfExec = await executeOperationWithFailover(
-        "notification-service",
-        "sendNotification",
-        {
-          orderId: job.orderId,
-          transactionId: job.transactionId,
-          customer: job.customer,
-          message: job.message,
-          total: job.total,
-        }
-      );
-      try {
-        await executeOperationWithFailover(
-          "order-service",
-          "updateOrderNotification",
-          { notificationStatus: "SENT_ON_RETRY" },
-          { pathParams: { orderId: job.orderId } }
-        );
-      } catch (patchErr) {
-        console.log(
-          `[esb] Outbox sent notification for ${job.orderId}, order patch failed: ${patchErr.message}`
-        );
-      }
-      notificationOutbox.splice(i, 1);
-      const ledgerEntry = sagaLedger.find((t) => t.transactionId === job.transactionId);
-      if (ledgerEntry) {
-        ledgerEntry.notificationStatus = "SENT_ON_RETRY";
-        ledgerEntry.notificationDeliveredAt = new Date().toISOString();
-        ledgerEntry.notificationProvider = ntfExec.service.providerId || ntfExec.service.name;
-      }
-      console.log(
-        `[esb] Outbox delivered notification for ${job.orderId} via ${ntfExec.service.providerId}`
-      );
-    } catch (err) {
-      job.lastError = err.message;
-    }
-  }
-}
-
 function buildTransformationPayload(pricingExec) {
   const isXml = pricingExec.binding.requestContentType.toLowerCase().includes("xml");
   return {
@@ -898,11 +788,12 @@ async function registerWithRegistry() {
       priority: 1,
       language: "Node.js 22",
       format: "JSON",
-      description: "Enterprise Service Bus Gateway (Dynamic Binding, Transformation & Saga)",
+      description: "Enterprise Service Bus Gateway & Mediation Bus (Dynamic Binding, Transformation & Load Balancing)",
       metadata: {
-        role: "gateway",
+        role: "gateway-bus",
         dynamicBinding: true,
-        sagaOrchestrator: true,
+        protocolMediation: true,
+        orderOrchestrator: "order-service",
       },
       contract: ESB_CONTRACT,
     }),
@@ -926,7 +817,6 @@ async function deregisterFromRegistry() {
 }
 
 let hbTimer = null;
-let workersTimer = null;
 
 function startBackgroundTasks() {
   let registeredOnce = false;
@@ -944,11 +834,6 @@ function startBackgroundTasks() {
     }
   };
   hbTick();
-
-  workersTimer = setInterval(() => {
-    processCompensationQueue().catch(() => {});
-    processNotificationOutbox().catch(() => {});
-  }, 5000);
 }
 
 async function runQuoteWorkflow(body, debug = false) {
@@ -1011,382 +896,48 @@ async function runQuoteWorkflow(body, debug = false) {
 }
 
 async function runOrderWorkflow(body, { transactionId = "", debug = false } = {}) {
-  const productId = typeof body.productId === "string" ? body.productId.trim() : "";
-  const quantity = Number(body.quantity);
-  const customer =
-    typeof body.customer === "string" && body.customer.trim()
-      ? body.customer.trim()
-      : "Khach le";
   const pricingPolicy = body.pricingPolicy || "priority";
-  const criteria = buildPricingCriteria(pricingPolicy, body.maxFee);
-
-  if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
-    return {
-      statusCode: 400,
-      payload: { error: "productId and positive integer quantity are required" },
-    };
-  }
-
-  const txId = transactionId || `TX-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-
-  if (completedOrdersByTx.has(txId)) {
-    const cached = completedOrdersByTx.get(txId);
-    const replayResp = {
-      transactionId: cached.transactionId,
-      order: cached.order,
-      notificationStatus: cached.notificationStatus,
-      idempotentReplay: true,
-    };
-    if (debug) {
-      replayResp._debug = {
-        ...cached._debug,
-        idempotentReplay: true,
-      };
-    }
-    return { statusCode: 200, payload: replayResp };
-  }
-
-  const trace = [];
-  let reserved;
-
-  // Step 1: Reserve inventory (idempotent via transactionId)
-  try {
-    const invExec = await executeOperationWithFailover(
-      "inventory-service",
-      "reserveStock",
-      { productId, quantity, transactionId: txId }
-    );
-    reserved = invExec.data;
-    trace.push({
-      step: 1,
-      service: "inventory-service",
-      providerId: invExec.service.providerId || invExec.service.name,
-      priority: invExec.service.priority,
-      operation: "reserveStock",
-      action: `${invExec.binding.method} ${invExec.binding.resolvedPath}`,
-      discoveredUrl: invExec.service.url,
-      language: invExec.service.language,
-      format: invExec.service.format || "JSON",
-      status: "OK",
-      durationMs: invExec.durationMs,
-      detail: `Giu ${quantity} x ${reserved.productName} (ton con: ${reserved.remainingStock})`,
-    });
-  } catch (err) {
-    if (err && err.noFailover && err.service) {
-      trace.push({
-        step: 1,
-        service: "inventory-service",
-        providerId: err.service.providerId || err.service.name,
-        priority: err.service.priority,
-        operation: "reserveStock",
-        action: "POST /reserve",
-        discoveredUrl: err.service.url,
-        language: err.service.language,
-        format: "JSON",
-        status: "FAILED",
-        durationMs: err.durationMs,
-        detail: err.message,
-      });
-      return {
-        statusCode: err.statusCode || 400,
-        payload: {
-          transactionId: txId,
-          error: err.message,
-          ...(debug ? { _debug: { trace } } : {}),
-        },
-      };
-    }
-    return {
-      statusCode: err.statusCode === 503 || err.overloaded ? 503 : 503,
-      overloaded: Boolean(err.overloaded || err.statusCode === 503),
-      payload: {
-        transactionId: txId,
-        error: `Inventory step failed: ${err.message}`,
-        overloaded: Boolean(err.overloaded || err.statusCode === 503),
-        ...(debug ? { _debug: { trace } } : {}),
-      },
-    };
-  }
-
-  // Step 2: Contract-driven Dynamic Pricing (XML/SOAP or JSON)
-  let pricingExec;
-  try {
-    pricingExec = await executeOperationWithFailover(
-      "pricing-service",
-      "calculatePrice",
-      { unitPrice: reserved.unitPrice, quantity },
-      { criteria }
-    );
-    const q = pricingExec.data;
-    trace.push({
-      step: 2,
-      service: "pricing-service",
-      providerId: pricingExec.service.providerId || pricingExec.service.name,
-      priority: pricingExec.service.priority,
-      operation: "calculatePrice",
-      action: `${pricingExec.binding.method} ${pricingExec.binding.resolvedPath} (${
-        pricingExec.service.format || "JSON"
-      })`,
-      discoveredUrl: pricingExec.service.url,
-      language: pricingExec.service.language,
-      format: pricingExec.service.format || "JSON",
-      protocol: pricingExec.service.contract?.protocol || pricingExec.binding.standard,
-      metadata: pricingExec.service.metadata || {},
-      status: "OK",
-      durationMs: pricingExec.durationMs,
-      detail: `Tong: ${q.total} VND (Phi: ${q.serviceFee}, VAT ${Math.round(
-        Number(q.vatRate || 0) * 100
-      )}%)`,
-      transformation: buildTransformationPayload(pricingExec),
-    });
-  } catch (err) {
-    const comp = await compensateInventory(txId, productId, quantity, 3);
-    const sagaStatus = comp.ok ? "COMPENSATED" : "COMPENSATION_FAILED";
-    const compNote = comp.ok
-      ? `Restock succeeded via ${comp.providerId} (${comp.attempts} attempt(s))`
-      : `Restock FAILED after ${comp.attempts} attempts (${comp.error}); queued for async retry`;
-
-    if (!comp.ok) {
-      compensationRetryQueue.push({
-        transactionId: txId,
-        productId,
-        quantity,
-        attempts: 0,
-        lastError: comp.error,
-        queuedAt: new Date().toISOString(),
-      });
-    }
-
-    pushSagaLedger({
-      transactionId: txId,
-      productId,
-      quantity,
-      customer,
-      status: sagaStatus,
-      failedStep: "pricing-service",
-      error: err.message,
-      compensationDetail: compNote,
-      createdAt: new Date().toISOString(),
-    });
-
-    trace.push({
-      step: 2,
-      service: "pricing-service",
-      operation: "calculatePrice",
-      action: "calculatePrice",
-      status: "FAILED",
-      detail: `${err.message}. Compensation: ${compNote}`,
-    });
-
-    return {
-      statusCode: err.overloaded || err.statusCode === 503 ? 503 : 502,
-      overloaded: Boolean(err.overloaded || err.statusCode === 503),
-      payload: {
-        transactionId: txId,
-        error: `Pricing service failed: ${err.message}`,
-        overloaded: Boolean(err.overloaded || err.statusCode === 503),
-        compensated: comp.ok,
-        sagaStatus,
-        ...(debug ? { _debug: { pricingPolicy, criteria, trace } } : {}),
-      },
-    };
-  }
-
-  // Step 3: Persist order via order-service (independent business service)
-  let order;
-  try {
-    const orderExec = await executeOperationWithFailover("order-service", "createOrder", {
-      transactionId: txId,
-      customer,
-      productId: reserved.productId,
-      productName: reserved.productName,
-      quantity,
-      unitPrice: reserved.unitPrice,
-      subtotal: pricingExec.data.subtotal,
-      vatRate: pricingExec.data.vatRate,
-      vatAmount: pricingExec.data.vatAmount,
-      serviceFee: pricingExec.data.serviceFee,
-      total: pricingExec.data.total,
-      currency: pricingExec.data.currency || "VND",
-      notificationStatus: "PENDING",
-    });
-    order = orderExec.data.order;
-    trace.push({
-      step: 3,
-      service: "order-service",
-      providerId: orderExec.service.providerId || orderExec.service.name,
-      priority: orderExec.service.priority,
-      operation: "createOrder",
-      action: `${orderExec.binding.method} ${orderExec.binding.resolvedPath}`,
-      discoveredUrl: orderExec.service.url,
-      language: orderExec.service.language,
-      format: orderExec.service.format || "JSON",
-      status: "OK",
-      durationMs: orderExec.durationMs,
-      detail: `Luu don ${order.orderId} (${order.total} VND)`,
-    });
-  } catch (err) {
-    const comp = await compensateInventory(txId, productId, quantity, 3);
-    const sagaStatus = comp.ok ? "COMPENSATED" : "COMPENSATION_FAILED";
-    const compNote = comp.ok
-      ? `Restock succeeded via ${comp.providerId}`
-      : `Restock FAILED (${comp.error}); queued for async retry`;
-
-    if (!comp.ok) {
-      compensationRetryQueue.push({
-        transactionId: txId,
-        productId,
-        quantity,
-        attempts: 0,
-        lastError: comp.error,
-        queuedAt: new Date().toISOString(),
-      });
-    }
-
-    pushSagaLedger({
-      transactionId: txId,
-      productId,
-      quantity,
-      customer,
-      status: sagaStatus,
-      failedStep: "order-service",
-      error: err.message,
-      compensationDetail: compNote,
-      createdAt: new Date().toISOString(),
-    });
-
-    trace.push({
-      step: 3,
-      service: "order-service",
-      operation: "createOrder",
-      action: "POST /orders",
-      status: "FAILED",
-      detail: `${err.message}. Compensation: ${compNote}`,
-    });
-
-    return {
-      statusCode: err.overloaded || err.statusCode === 503 ? 503 : 502,
-      overloaded: Boolean(err.overloaded || err.statusCode === 503),
-      payload: {
-        transactionId: txId,
-        error: `Order service failed: ${err.message}`,
-        overloaded: Boolean(err.overloaded || err.statusCode === 503),
-        compensated: comp.ok,
-        sagaStatus,
-        ...(debug ? { _debug: { pricingPolicy, criteria, trace } } : {}),
-      },
-    };
-  }
-
-  // Step 4: Best-effort notification with Outbox retry queue
-  let notificationStatus = "SENT";
-  const notifMessage = `Don hang ${order.orderId}: ${order.quantity} x ${order.productName}`;
-  try {
-    const ntfExec = await executeOperationWithFailover(
-      "notification-service",
-      "sendNotification",
-      {
-        orderId: order.orderId,
-        transactionId: txId,
-        customer: order.customer,
-        message: notifMessage,
-        total: order.total,
-      }
-    );
-    const ntfProviderId = ntfExec.service.providerId || ntfExec.service.name;
-    await executeOperationWithFailover(
-      "order-service",
-      "updateOrderNotification",
-      { notificationStatus: "SENT" },
-      { pathParams: { orderId: order.orderId } }
-    ).catch(() => {});
-    order.notificationStatus = "SENT";
-
-    trace.push({
-      step: 4,
-      service: "notification-service",
-      providerId: ntfProviderId,
-      priority: ntfExec.service.priority,
-      operation: "sendNotification",
-      action: `${ntfExec.binding.method} ${ntfExec.binding.resolvedPath}`,
-      discoveredUrl: ntfExec.service.url,
-      language: ntfExec.service.language,
-      format: ntfExec.service.format || "JSON",
-      status: "OK",
-      durationMs: ntfExec.durationMs,
-      detail: `Da gui thong bao qua ${ntfProviderId}`,
-    });
-  } catch (err) {
-    notificationStatus = "DEFERRED_RETRY_PENDING";
-    order.notificationStatus = notificationStatus;
-    await executeOperationWithFailover(
-      "order-service",
-      "updateOrderNotification",
-      { notificationStatus },
-      { pathParams: { orderId: order.orderId } }
-    ).catch(() => {});
-
-    if (notificationOutbox.length >= MAX_NOTIFICATION_OUTBOX) {
-      notificationOutbox.shift();
-    }
-    notificationOutbox.push({
-      orderId: order.orderId,
-      transactionId: txId,
-      customer: order.customer,
-      message: notifMessage,
-      total: order.total,
-      attempts: 0,
-      lastError: err.message,
-      queuedAt: new Date().toISOString(),
-    });
-
-    trace.push({
-      step: 4,
-      service: "notification-service",
-      operation: "sendNotification",
-      action: "POST /notify",
-      format: "JSON",
-      status: "DEGRADED",
-      detail: `Tam ngung (${err.message}). Da dua vao hang doi Outbox gui bu tu dong.`,
-    });
-  }
-
-  pushSagaLedger({
-    transactionId: txId,
-    orderId: order.orderId,
-    productId,
-    quantity,
-    customer,
-    total: order.total,
-    status: "COMMITTED",
-    notificationStatus,
-    pricingProvider: pricingExec.service.providerId || pricingExec.service.name,
-    createdAt: new Date().toISOString(),
-  });
-
-  const debugMeta = {
+  const payload = {
+    productId: body.productId,
+    quantity: body.quantity,
+    customer: body.customer,
     pricingPolicy,
-    criteria,
-    sagaStatus: "COMMITTED",
-    idempotentReplay: false,
-    trace,
+    ...(body.maxFee !== undefined ? { maxFee: body.maxFee } : {}),
+    ...(transactionId ? { transactionId } : {}),
   };
-  setCompletedOrder(txId, {
-    transactionId: txId,
-    order,
-    notificationStatus,
-    _debug: debugMeta,
-  });
+  const headers = {
+    ...(transactionId ? { "Idempotency-Key": transactionId } : {}),
+    ...(debug ? { "X-SOA-Debug": "true" } : {}),
+  };
 
-  const responsePayload = {
-    transactionId: txId,
-    order,
-    notificationStatus,
-  };
-  if (debug) {
-    responsePayload._debug = debugMeta;
+  try {
+    const exec = await executeOperationWithFailover("order-service", "createOrder", payload, {
+      headers,
+      timeoutMs: 12000,
+    });
+    return {
+      statusCode: exec.statusCode || 201,
+      payload: exec.data,
+    };
+  } catch (err) {
+    if (err && err.workflowHandled && err.responseBody && typeof err.responseBody === "object") {
+      return {
+        statusCode: err.statusCode || 502,
+        overloaded: Boolean(err.statusCode === 503 || err.responseBody.overloaded),
+        payload: err.responseBody,
+      };
+    }
+    const overloaded = Boolean(err && (err.overloaded || err.statusCode === 503));
+    return {
+      statusCode: overloaded ? 503 : 502,
+      overloaded,
+      payload: {
+        transactionId,
+        error: `Order service failed: ${err ? err.message : "Unknown error"}`,
+        overloaded,
+      },
+    };
   }
-  return { statusCode: 201, payload: responsePayload };
 }
 
 function recordSimEvent(outcome, latencyMs) {
@@ -1412,7 +963,6 @@ function recordSimEvent(outcome, latencyMs) {
 }
 
 function getBlackFridayPricingPolicy() {
-  if (blackFridayState.pricingMode === "json_only") return "json_only";
   if (blackFridayState.pricingMode === "xml_only") return "xml_only";
   return "all";
 }
@@ -1526,7 +1076,7 @@ async function resetUpstreamMetrics() {
 
 async function startBlackFriday(options = {}) {
   const intensity = INTENSITY_PROFILES[options.intensity] ? options.intensity : "peak";
-  const pricingMode = ["all", "json_only", "xml_only"].includes(options.pricingMode)
+  const pricingMode = ["all", "xml_only"].includes(options.pricingMode)
     ? options.pricingMode
     : "all";
   if (["priority", "round_robin", "least_load"].includes(options.lbStrategy)) {
@@ -1750,7 +1300,7 @@ async function buildBlackFridayStatus() {
           ? `docker compose --profile black-friday up -d ${scaleServicesList.join(" ")}`
           : "docker compose --profile black-friday up -d",
       scaleDown:
-        "docker compose --profile black-friday rm -sf inventory-service-scale-1 inventory-service-scale-2 pricing-legacy-scale-1 pricing-modern-json-scale-1 order-service-scale-1 order-service-scale-2 notification-service-scale-1 notification-service-scale-2",
+        "docker compose --profile black-friday rm -sf inventory-service-scale-1 inventory-service-scale-2 pricing-legacy-scale-1 pricing-legacy-scale-2 order-service-scale-1 order-service-scale-2 notification-service-scale-1 notification-service-scale-2",
     },
   };
 }
@@ -1866,12 +1416,88 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (req.method === "POST" && pathname === "/bus/invoke") {
+      const body = await readJsonBody(req);
+      const service = typeof body.service === "string" ? body.service.trim() : "";
+      const operationId = typeof body.operationId === "string" ? body.operationId.trim() : "";
+      if (!service || !operationId) {
+        return sendJson(res, 400, { ok: false, error: "service and operationId are required" });
+      }
+      const criteria =
+        body.criteria && typeof body.criteria === "object" && Object.keys(body.criteria).length > 0
+          ? body.criteria
+          : service === "pricing-service"
+            ? buildPricingCriteria(body.pricingPolicy || "priority", body.maxFee)
+            : {};
+      try {
+        const exec = await executeOperationWithFailover(service, operationId, body.payload ?? null, {
+          criteria,
+          pathParams: body.pathParams || {},
+        });
+        const resp = {
+          ok: true,
+          statusCode: exec.statusCode,
+          data: exec.data,
+          durationMs: exec.durationMs,
+          criteria,
+          service: {
+            providerId: exec.service.providerId || exec.service.name,
+            name: exec.service.name,
+            url: exec.service.url,
+            priority: exec.service.priority,
+            language: exec.service.language,
+            format: exec.service.format || "JSON",
+            protocol: exec.service.contract?.protocol || exec.binding.standard,
+            metadata: exec.service.metadata || {},
+          },
+          binding: {
+            method: exec.binding.method,
+            resolvedPath: exec.binding.resolvedPath,
+            standard: exec.binding.standard,
+          },
+        };
+        if (service === "pricing-service") {
+          resp.transformation = buildTransformationPayload(exec);
+        }
+        return sendJson(res, 200, resp);
+      } catch (err) {
+        const statusCode = err.statusCode || 502;
+        return sendJson(res, statusCode, {
+          ok: false,
+          error: err.message,
+          statusCode,
+          noFailover: Boolean(err.noFailover),
+          overloaded: Boolean(err.overloaded || statusCode === 503),
+          durationMs: err.durationMs || 0,
+          criteria,
+          service: err.service
+            ? {
+                providerId: err.service.providerId || err.service.name,
+                priority: err.service.priority,
+                url: err.service.url,
+                language: err.service.language,
+              }
+            : null,
+        });
+      }
+    }
+
     if (req.method === "GET" && pathname === "/api/transactions") {
-      return sendJson(res, 200, {
-        transactions: sagaLedger,
-        compensationQueue: compensationRetryQueue,
-        notificationOutbox,
-      });
+      try {
+        const exec = await executeOperationWithFailover("order-service", "listTransactions");
+        return sendJson(res, 200, {
+          transactions: exec.data.transactions || [],
+          compensationQueue: exec.data.compensationQueue || [],
+          notificationOutbox: exec.data.notificationOutbox || [],
+        });
+      } catch (err) {
+        return sendJson(res, 200, {
+          transactions: [],
+          compensationQueue: [],
+          notificationOutbox: [],
+          error: err.message,
+        });
+      }
     }
 
     if (req.method === "POST" && pathname === "/api/black-friday/start") {
@@ -1898,7 +1524,7 @@ const server = http.createServer(async (req, res) => {
       if (body.intensity && INTENSITY_PROFILES[body.intensity]) {
         blackFridayState.intensity = body.intensity;
       }
-      if (body.pricingMode && ["all", "json_only", "xml_only"].includes(body.pricingMode)) {
+      if (body.pricingMode && ["all", "xml_only"].includes(body.pricingMode)) {
         blackFridayState.pricingMode = body.pricingMode;
       }
       const status = await buildBlackFridayStatus();
@@ -1920,10 +1546,6 @@ const server = http.createServer(async (req, res) => {
         avgLatencyMs: 0,
       };
       blackFridayState.simRecentEvents.length = 0;
-      completedOrdersByTx.clear();
-      sagaLedger.length = 0;
-      compensationRetryQueue.length = 0;
-      notificationOutbox.length = 0;
       const results = {};
 
       try {
@@ -2011,7 +1633,6 @@ async function shutdown(sig) {
   console.log(`[${PROVIDER_ID}] Received ${sig}, shutting down...`);
   stopBlackFriday();
   if (hbTimer) clearTimeout(hbTimer);
-  if (workersTimer) clearInterval(workersTimer);
   await deregisterFromRegistry();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();

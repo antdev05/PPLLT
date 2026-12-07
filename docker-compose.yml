@@ -106,7 +106,7 @@ services:
       - VAT_RATE=0.10
       - SLA_MS=120
       - SERVICE_TIER=legacy
-      - SERVICE_DESCRIPTION=Legacy Pricing & VAT Service - Chinh (SOAP/XML, phi 15.000d, VAT 10%)
+      - SERVICE_DESCRIPTION=Pricing & VAT Service - Chinh (SOAP/XML, phi 15.000d, VAT 10%)
       - REGISTRY_URL=http://registry:4000
       - MAX_RPS=3
       - MAX_CONCURRENT=6
@@ -128,7 +128,7 @@ services:
       - VAT_RATE=0.10
       - SLA_MS=150
       - SERVICE_TIER=legacy-backup
-      - SERVICE_DESCRIPTION=Legacy Pricing & VAT Service - Du phong (SOAP/XML, phi 20.000d, VAT 10%)
+      - SERVICE_DESCRIPTION=Pricing & VAT Service - Du phong (SOAP/XML, phi 20.000d, VAT 10%)
       - REGISTRY_URL=http://registry:4000
       - MAX_RPS=3
       - MAX_CONCURRENT=6
@@ -152,7 +152,7 @@ services:
       - VAT_RATE=0.10
       - SLA_MS=120
       - SERVICE_TIER=legacy-scale
-      - SERVICE_DESCRIPTION=Legacy Pricing & VAT Service - Scale-out #1 (SOAP/XML, phi 15.000d, VAT 10%)
+      - SERVICE_DESCRIPTION=Pricing & VAT Service - Scale-out #1 (SOAP/XML, phi 15.000d, VAT 10%)
       - REGISTRY_URL=http://registry:4000
       - MAX_RPS=3
       - MAX_CONCURRENT=6
@@ -162,43 +162,21 @@ services:
     networks:
       - soa-net
 
-  pricing-modern-json:
-    build: ./services/pricing-json
-    environment:
-      - SERVICE_NAME=pricing-service
-      - PROVIDER_ID=pricing-modern-json
-      - SERVICE_PRIORITY=3
-      - SERVICE_PORT=5022
-      - SERVICE_HOST=pricing-modern-json
-      - SERVICE_FEE=5000
-      - VAT_RATE=0.08
-      - SLA_MS=45
-      - SERVICE_TIER=economy
-      - SERVICE_DESCRIPTION=Modern Pricing API - Tiet kiem (Python/JSON, phi 5.000d, VAT 8%)
-      - REGISTRY_URL=http://registry:4000
-      - MAX_RPS=3
-      - MAX_CONCURRENT=6
-      - SCALE_GROUP=base
-    depends_on:
-      - registry
-    networks:
-      - soa-net
-
-  pricing-modern-json-scale-1:
-    build: ./services/pricing-json
+  pricing-legacy-scale-2:
+    build: ./services/pricing-legacy
     profiles:
       - black-friday
     environment:
       - SERVICE_NAME=pricing-service
-      - PROVIDER_ID=pricing-modern-json-scale-1
+      - PROVIDER_ID=pricing-legacy-xml-scale-2
       - SERVICE_PRIORITY=3
       - SERVICE_PORT=5042
-      - SERVICE_HOST=pricing-modern-json-scale-1
-      - SERVICE_FEE=5000
-      - VAT_RATE=0.08
-      - SLA_MS=45
-      - SERVICE_TIER=economy-scale
-      - SERVICE_DESCRIPTION=Modern Pricing API - Scale-out #1 (Python/JSON, phi 5.000d, VAT 8%)
+      - SERVICE_HOST=pricing-legacy-scale-2
+      - SERVICE_FEE=15000
+      - VAT_RATE=0.10
+      - SLA_MS=120
+      - SERVICE_TIER=legacy-scale
+      - SERVICE_DESCRIPTION=Pricing & VAT Service - Scale-out #2 (SOAP/XML, phi 15.000d, VAT 10%)
       - REGISTRY_URL=http://registry:4000
       - MAX_RPS=3
       - MAX_CONCURRENT=6
@@ -216,9 +194,10 @@ services:
       - SERVICE_PRIORITY=1
       - SERVICE_PORT=5005
       - SERVICE_HOST=order-service
-      - SERVICE_DESCRIPTION=Dich vu luu tru va cap nhat don hang nghiep vu (SQLite WAL)
+      - SERVICE_DESCRIPTION=Dich vu dat hang tron goi - Composite (kho, gia, luu don, thong bao, Saga/Outbox)
       - DB_PATH=/data/orders.db
       - REGISTRY_URL=http://registry:4000
+      - ESB_URL=http://esb:3000
       - MAX_RPS=4
       - MAX_CONCURRENT=6
       - SCALE_GROUP=base
@@ -239,9 +218,10 @@ services:
       - SERVICE_PRIORITY=2
       - SERVICE_PORT=5015
       - SERVICE_HOST=order-service-scale-1
-      - SERVICE_DESCRIPTION=Dich vu don hang - Scale-out #1 (Black Friday, SQLite WAL)
+      - SERVICE_DESCRIPTION=Dich vu dat hang tron goi - Scale-out #1 (Composite, Black Friday, SQLite WAL)
       - DB_PATH=/data/orders.db
       - REGISTRY_URL=http://registry:4000
+      - ESB_URL=http://esb:3000
       - MAX_RPS=4
       - MAX_CONCURRENT=6
       - SCALE_GROUP=black-friday-scale
@@ -262,9 +242,10 @@ services:
       - SERVICE_PRIORITY=3
       - SERVICE_PORT=5025
       - SERVICE_HOST=order-service-scale-2
-      - SERVICE_DESCRIPTION=Dich vu don hang - Scale-out #2 (Black Friday, SQLite WAL)
+      - SERVICE_DESCRIPTION=Dich vu dat hang tron goi - Scale-out #2 (Composite, Black Friday, SQLite WAL)
       - DB_PATH=/data/orders.db
       - REGISTRY_URL=http://registry:4000
+      - ESB_URL=http://esb:3000
       - MAX_RPS=4
       - MAX_CONCURRENT=6
       - SCALE_GROUP=black-friday-scale
